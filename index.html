@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>D&D Pokémon Session Tracker</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #12141d; color: #f0f2f8; max-width: 960px; margin: 0 auto; padding: 20px; }
+    header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #2b3044; padding-bottom: 12px; margin-bottom: 20px; }
+    button { background: #3b82f6; color: white; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; font-weight: 600; }
+    button:hover { background: #2563eb; }
+    button.secondary { background: #2b3044; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; margin-bottom: 30px; }
+    .card { background: #1b1f2e; border: 1px solid #2b3044; border-radius: 10px; padding: 16px; }
+    .card h3 { margin: 0 0 6px 0; color: #60a5fa; }
+    .row { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; }
+    input { width: 70px; background: #12141d; color: #fff; border: 1px solid #3b425c; padding: 4px 8px; border-radius: 4px; }
+    #status { font-size: 0.85rem; color: #94a3b8; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1 style="margin:0;">Pokémon D&D Dashboard</h1>
+      <div id="status">Ready to sync...</div>
+    </div>
+    <div>
+      <button onclick="loadFromSheet()">🔄 Sync from Sheet</button>
+    </div>
+  </header>
+
+  <h2>Active Party</h2>
+  <div id="party-grid" class="grid"></div>
+
+  <h2>Bag & Items</h2>
+  <div id="items-grid" class="grid"></div>
+
+  <h2>Boxed / Unused Pokémon</h2>
+  <div id="box-grid" class="grid"></div>
+
+  <script>
+    const API_URL = "https://script.google.com/macros/s/AKfycbzM_VYnA1WFsLFS1p-UlcaD17FMpN3h_yehUvJWuv-HFGvBkbwnIGXLyyOPcRu0SL_ZPQ/exec";
+
+    // Pull latest data from Google Sheet
+    async function loadFromSheet() {
+      document.getElementById("status").textContent = "Syncing with Google Sheet...";
+      try {
+        const res = await fetch(API_URL);
+        const data = await res.json();
+        renderParty(data.party);
+        renderItems(data.items);
+        renderBox(data.boxed);
+        document.getElementById("status").textContent = "Last synced: " + new Date().toLocaleTimeString();
+      } catch (err) {
+        document.getElementById("status").textContent = "Sync failed. Check API URL.";
+        console.error(err);
+      }
+    }
+
+    // Push updates back to Google Sheet
+    async function sendUpdate(payload) {
+      document.getElementById("status").textContent = "Saving to Google Sheet...";
+      await fetch(API_URL, {
+        method: "POST",
+        mode: "no-cors", // Prevents browser CORS errors with Apps Script redirects
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      document.getElementById("status").textContent = "Saved to Sheet at " + new Date().toLocaleTimeString();
+    }
+
+    function renderParty(party) {
+      const container = document.getElementById("party-grid");
+      container.innerHTML = party.map(p => `
+        <div class="card">
+          <h3>${p.nickname ? `${p.nickname} (${p.species})` : p.species}</h3>
+          <div>Level: <strong>${p.level}</strong> | Nature: ${p.nature}</div>
+          <div>Held Item: <strong>${p.heldItem || "None"}</strong></div>
+          <div class="row">
+            <span>XP:</span>
+            <div>
+              <input type="number" id="xp-${p.row}" value="${p.xp}" />
+              <button onclick="sendUpdate({ action: 'updateXP', row: ${p.row}, value: Number(document.getElementById('xp-${p.row}').value) })">Save</button>
+            </div>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function renderItems(items) {
+      const container = document.getElementById("items-grid");
+      container.innerHTML = items.map(item => `
+        <div class="card">
+          <h3>${item.name}</h3>
+          <div style="font-size:0.9rem; color:#cbd5e1;">${item.effect}</div>
+          <div class="row">
+            <span>Qty:</span>
+            <div>
+              <input type="number" id="qty-${item.row}" value="${item.qty}" />
+              <button onclick="sendUpdate({ action: 'updateItemQty', row: ${item.row}, value: Number(document.getElementById('qty-${item.row}').value) })">Update</button>
+            </div>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function renderBox(boxed) {
+      const container = document.getElementById("box-grid");
+      container.innerHTML = boxed.length ? boxed.map(b => `
+        <div class="card">
+          <h3>${b.nickname ? `${b.nickname} (${b.species})` : b.species}</h3>
+          <div>Level ${b.level} • Item: ${b.heldItem || "None"}</div>
+        </div>
+      `).join("") : "<p>No boxed Pokémon found.</p>";
+    }
+
+    // Load immediately on open, and auto-refresh from Sheet every 15 seconds
+    loadFromSheet();
+    setInterval(loadFromSheet, 15000);
+  </script>
+</body>
+</html>
